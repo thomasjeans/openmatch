@@ -9,15 +9,17 @@ static const int tileSpacing = 4;
 static const int gridMargin = 20;
 
 static const Color tileColors[4] = {
-    RED,
-    GREEN,
-    BLUE,
-    YELLOW
+    (Color){ 0xBF, 0x8B, 0x8B, 0xFF }, // themed red    #bf8b8b
+    (Color){ 0x80, 0xC2, 0x86, 0xFF }, // themed green  #80c286
+    (Color){ 0x42, 0x69, 0x72, 0xFF }, // themed blue   #426972
+    (Color){ 0xED, 0xD9, 0x8C, 0xFF }, // themed yellow #edd98c
 };
 
 // Configurable visuals/gameplay
 static int enableParticleEffects = 1; // 1: show particles, 0: disable
 static float cascadeSpeedPxPerSec = 600.0f; // tile fall speed in px/s
+static int enableBackgroundImage = 1; // 1: draw background image if available
+static const char *backgroundImagePath = "assets/background.png"; // recommend 1920x1080
 
 // Simple particle system for match effects
 typedef struct Particle {
@@ -216,24 +218,7 @@ static float fallOffset[gridRows][gridColumns]; // negative values animate up to
 // pixels per second; overridden by cascadeSpeedPxPerSec config
 static const float FALL_SPEED = 1200.0f;
 
-static void clearFallOffsets(void)
-{
-    for (int r = 0; r < gridRows; r++) {
-        for (int c = 0; c < gridColumns; c++) {
-            fallOffset[r][c] = 0.0f;
-        }
-    }
-}
-
-static int anyTilesFalling(void)
-{
-    for (int r = 0; r < gridRows; r++) {
-        for (int c = 0; c < gridColumns; c++) {
-            if (fallOffset[r][c] < -0.001f) return 1;
-        }
-    }
-    return 0;
-}
+/* removed unused helpers clearFallOffsets and anyTilesFalling */
 
 static void enqueueBurstsForMarked(const int tiles[gridRows][gridColumns], const int marked[gridRows][gridColumns])
 {
@@ -298,6 +283,16 @@ int main(void)
     SetMouseScale(1.0f, 1.0f);
     SetTargetFPS(60);
 
+    // Load background texture (optional)
+    Texture2D bgTexture = { 0 };
+    if (enableBackgroundImage) {
+        Image bg = LoadImage(backgroundImagePath);
+        if (bg.data != NULL) {
+            bgTexture = LoadTextureFromImage(bg);
+        }
+        UnloadImage(bg);
+    }
+
     // Initialize grid with 4 different tile types (0..3) without initial matches
     srand((unsigned int)time(NULL));
     int tileTypeByCell[gridRows][gridColumns];
@@ -318,7 +313,22 @@ int main(void)
     resetBurstEvents();
     while (!WindowShouldClose()) {
         BeginDrawing();
-        ClearBackground((Color){ 24, 24, 32, 255 });
+        if (enableBackgroundImage && bgTexture.id != 0) {
+            const int ww = GetScreenWidth();
+            const int wh = GetScreenHeight();
+            const float sx = (float)ww / (float)bgTexture.width;
+            const float sy = (float)wh / (float)bgTexture.height;
+            const float scale = (sx > sy) ? sx : sy; // cover
+            const float dw = (float)bgTexture.width * scale;
+            const float dh = (float)bgTexture.height * scale;
+            const float dx = ((float)ww - dw) * 0.5f;
+            const float dy = ((float)wh - dh) * 0.5f;
+            Rectangle src = (Rectangle){ 0, 0, (float)bgTexture.width, (float)bgTexture.height };
+            Rectangle dst = (Rectangle){ dx, dy, dw, dh };
+            DrawTexturePro(bgTexture, src, dst, (Vector2){ 0, 0 }, 0.0f, WHITE);
+        } else {
+            ClearBackground((Color){ 24, 24, 32, 255 });
+        }
 
         // Compute offsets to keep the board centered for the current window size
         const int windowWidth = GetScreenWidth();
@@ -405,6 +415,10 @@ int main(void)
             movedOutsideOriginal = 0;
         }
 
+        // Board mask to hide gaps between tiles
+        DrawRectangle(offsetX + gridMargin - tileSpacing, offsetY + gridMargin - tileSpacing,
+                      gridWidth + tileSpacing * 2, gridHeight + tileSpacing * 2, BLACK);
+
         // Draw grid of tiles (include fall offsets during animation)
         for (int row = 0; row < gridRows; row++) {
             for (int col = 0; col < gridColumns; col++) {
@@ -482,6 +496,7 @@ int main(void)
         EndDrawing();
     }
 
+    if (bgTexture.id != 0) UnloadTexture(bgTexture);
     CloseWindow();
     return 0;
 }
